@@ -25,7 +25,7 @@ test('new purchased wine is added with decimal price and survives reload', async
   await page.getByLabel('Producent *').fill('Testdomein');
   await page.getByLabel('Naam van de wijn *').fill('Reserve Test');
   await page.getByLabel('Jaargang (leeg = N.V.)').fill('2021');
-  await page.getByLabel('Land').fill('Italië');
+  await page.getByLabel('Land', { exact: true }).selectOption('Italië');
   await page.getByLabel('Aantal flessen *').fill('2');
   const price = page.getByLabel('Aankoopprijs per fles (€) *');
   await expect(price).toHaveAttribute('inputmode', 'decimal');
