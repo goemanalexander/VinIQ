@@ -8,6 +8,7 @@ import Card from '@/components/Card';
 import { addNewWineToCellar, getRackGrid } from '@/lib/storage';
 import type { RackRow, RackCol, Wine } from '@/lib/types';
 import { useGuestView } from '@/components/GuestView';
+import { WINE_COUNTRIES, WINE_REGIONS } from '@/lib/wine-regions';
 
 const field = 'w-full rounded-xl border border-gold-500/20 bg-navy-800/60 px-4 py-3 text-base text-cream-100 placeholder-cream-300/30 outline-none focus:border-gold-500/50';
 const label = 'mb-1 block text-xs text-cream-300/70';
@@ -20,6 +21,8 @@ export default function ToevoegPage() {
   const [vintage, setVintage] = useState('');
   const [country, setCountry] = useState('');
   const [region, setRegion] = useState('');
+  const [customCountry, setCustomCountry] = useState('');
+  const [customRegion, setCustomRegion] = useState('');
   const [appellation, setAppellation] = useState('');
   const [color, setColor] = useState<Wine['color']>('red');
   const [grapes, setGrapes] = useState('');
@@ -31,6 +34,15 @@ export default function ToevoegPage() {
   const [freePositions, setFreePositions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const resolvedCountry = country === 'other' ? customCountry.trim() : country;
+  const resolvedRegion = region === 'other' ? customRegion.trim() : region;
+
+  function changeCountry(value: string) {
+    setCountry(value);
+    setCustomCountry('');
+    setRegion('');
+    setCustomRegion('');
+  }
 
   useEffect(() => {
     getRackGrid().then(grid => {
@@ -57,7 +69,7 @@ export default function ToevoegPage() {
     setBusy(true);
     try {
       const id = await addNewWineToCellar({
-        producer, wineName, vintage: year, country, region, appellation, color,
+        producer, wineName, vintage: year, country: resolvedCountry, region: resolvedRegion, appellation, color,
         grapes: grapes.split(',').map(s => s.trim()).filter(Boolean),
         bottleSizeML: size, quantity: amount, pricePerBottle: gift ? 0 : parsedPrice, gift,
         location: position === 'outside'
@@ -106,9 +118,31 @@ export default function ToevoegPage() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="country" className={label}>Land</label><input id="country" className={field} value={country} onChange={e => setCountry(e.target.value)} placeholder="Italië" /></div>
-            <div><label htmlFor="region" className={label}>Regio</label><input id="region" className={field} value={region} onChange={e => setRegion(e.target.value)} placeholder="Veneto" /></div>
+            <div>
+              <label htmlFor="country" className={label}>Land</label>
+              <select id="country" className={field} value={country} onChange={e => changeCountry(e.target.value)}>
+                <option value="">Kies een land</option>
+                {WINE_COUNTRIES.map(name => <option key={name} value={name}>{name}</option>)}
+                <option value="other">Ander land…</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="region" className={label}>Regio</label>
+              <select id="region" className={field + ' disabled:opacity-40'} value={region} disabled={!resolvedCountry} onChange={e => { setRegion(e.target.value); setCustomRegion(''); }}>
+                <option value="">{resolvedCountry ? 'Kies een regio' : 'Kies eerst een land'}</option>
+                {(WINE_REGIONS[country] ?? []).map(name => <option key={name} value={name}>{name}</option>)}
+                <option value="other">Andere regio…</option>
+              </select>
+            </div>
           </div>
+          {country === 'other' && <div>
+            <label htmlFor="customCountry" className={label}>Naam van het land</label>
+            <input id="customCountry" required maxLength={120} className={field} value={customCountry} onChange={e => { setCustomCountry(e.target.value); setRegion(''); setCustomRegion(''); }} placeholder="Vul het land in" />
+          </div>}
+          {region === 'other' && <div>
+            <label htmlFor="customRegion" className={label}>Naam van de regio</label>
+            <input id="customRegion" required maxLength={120} className={field} value={customRegion} onChange={e => setCustomRegion(e.target.value)} placeholder="Vul de wijnstreek in" />
+          </div>}
           <div><label htmlFor="appellation" className={label}>Appellatie (optioneel)</label><input id="appellation" className={field} value={appellation} onChange={e => setAppellation(e.target.value)} /></div>
           <div><label htmlFor="grapes" className={label}>Druiven (gescheiden door komma)</label><input id="grapes" className={field} value={grapes} onChange={e => setGrapes(e.target.value)} placeholder="Corvina, Rondinella" /></div>
           <div><label htmlFor="size" className={label}>Flesformaat</label>
