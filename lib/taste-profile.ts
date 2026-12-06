@@ -71,8 +71,8 @@ export function buildTasteProfile(wines: WineWithCount[]): TasteProfile {
     tastings: tastings.length,
     distinctWines,
     confidence: distinctWines >= 8 ? 'established' : distinctWines >= 3 ? 'growing' : 'start',
-    likedColors: topValues(liked.map(t => t.color ?? '')),
-    likedTextures: topValues(liked.map(t => t.texture ?? '')),
+    likedColors: topValues(liked.flatMap(t => t.color?.split(' · ') ?? [])),
+    likedTextures: topValues(liked.flatMap(t => t.texture?.split(' · ') ?? [])),
     likedAcidity: topValues(liked.map(t => t.acidity ?? '')),
     likedStyles: topValues(likedWines.flatMap(wineStyles)),
   };
