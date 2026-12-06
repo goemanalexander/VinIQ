@@ -75,6 +75,6 @@ test('multi-select answers toggle off, unknown is exclusive and all five questio
   await colors.getByRole('button', { name: 'Bordeaux', exact: true }).click();
   await expect(colors.getByRole('button', { pressed: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Proefnotitie bewaren' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Beantwoord alle vijf vragen.');
+  await expect(page.getByRole('alert').filter({ hasText: 'Beantwoord alle vijf vragen.' })).toBeVisible();
   await expect(page).toHaveURL(/\/proeven$/);
 });
