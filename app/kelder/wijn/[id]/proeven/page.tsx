@@ -11,27 +11,36 @@ import { useGuestView } from '@/components/GuestView';
 const questions = [
   { label: '1. Hoe lekker vind je deze wijn?', choices: ['Heerlijk', 'Lekker', 'Gewoon oké', 'Niet mijn ding'] },
   { label: '2. Hoe zuur smaakt hij?', choices: ['Helemaal niet', 'Een beetje', 'Te zuur'] },
-  { label: '3. Welke kleur geef je de smaak?', choices: ['Licht rood', 'Donker rood', 'Bordeaux', 'Bruin', 'Oranje', 'Geel', 'Groen', 'Blauw', 'Paars', 'Roze', 'Anders / weet ik niet'] },
-  { label: '4. Hoe voelt hij in je mond?', choices: ['Licht / waterig', 'Zacht / rond', 'Boterig', 'Vol / krachtig', 'Droog / stroef', 'Weet ik niet'] },
+  { label: '3. Welke kleur geef je de smaak?', multiple: true, choices: ['Licht rood', 'Donker rood', 'Bordeaux', 'Bruin', 'Oranje', 'Geel', 'Groen', 'Blauw', 'Paars', 'Roze', 'Anders / weet ik niet'] },
+  { label: '4. Hoe voelt hij in je mond?', multiple: true, choices: ['Licht / waterig', 'Zacht / rond', 'Boterig', 'Vol / krachtig', 'Droog / stroef', 'Weet ik niet'] },
   { label: '5. Zou je hem opnieuw kopen?', choices: ['Zeker!', 'Misschien', 'Nee'] },
 ];
 export default function ProevenPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const { guest } = useGuestView();
   const [wine, setWine] = useState<Wine | null>(null);
-  const [answers, setAnswers] = useState<string[]>(Array(5).fill(''));
+  const [answers, setAnswers] = useState<string[][]>(() => questions.map(() => []));
   const [rating, setRating] = useState('8');
   const [extra, setExtra] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { getWine(params.id).then(setWine); }, [params.id]);
+  function choose(index: number, choice: string) {
+    setAnswers(old => old.map((selected, i) => {
+      if (i !== index) return selected;
+      if (!questions[i].multiple) return [choice];
+      if (selected.includes(choice)) return selected.filter(value => value !== choice);
+      if (/weet ik niet/i.test(choice)) return [choice];
+      return [...selected.filter(value => !/weet ik niet/i.test(value)), choice];
+    }));
+  }
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (guest || !wine) return;
-    if (answers.some(a => !a)) { setError('Beantwoord alle vijf vragen.'); return; }
+    if (answers.some(a => a.length === 0)) { setError('Beantwoord alle vijf vragen.'); return; }
     const score = Number(rating);
     if (!Number.isFinite(score) || score < 1 || score > 10) { setError('Score moet tussen 1 en 10 liggen.'); return; }
     const entry = [`Proefnotitie ${new Date().toLocaleDateString('nl-BE')} · ${score}/10`,
-      ...questions.map((q, i) => `${q.label.slice(3)} ${answers[i]}`), ...(extra.trim() ? [`Extra: ${extra.trim()}`] : [])].join('\n');
+      ...questions.map((q, i) => `${q.label.slice(3)} ${q.choices.filter(choice => answers[i].includes(choice)).join(' · ')}`), ...(extra.trim() ? [`Extra: ${extra.trim()}`] : [])].join('\n');
     await updateWine(wine.id, { personalRating: score, notes: [wine.notes?.trim(), entry].filter(Boolean).join('\n\n') });
     router.push(`/kelder/wijn/${wine.id}`);
   }
@@ -42,11 +51,12 @@ export default function ProevenPage({ params }: { params: { id: string } }) {
       {guest ? <p>Schakel de gastweergave uit om proefnotities te bewaren.</p> :
       <form onSubmit={e => void save(e)} className="space-y-4">
         {questions.map((q, i) => <Card key={i}>
-          <label htmlFor={`taste-${i}`} className="mb-2 block text-sm font-medium text-cream-100">{q.label}</label>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={q.label}>
-            {q.choices.map(choice => <button key={choice} type="button" aria-pressed={answers[i] === choice}
-              onClick={() => setAnswers(old => old.map((v, j) => i === j ? choice : v))}
-              className={`rounded-lg border px-3 py-2 text-sm transition-colors ${answers[i] === choice ? 'border-gold-500 bg-gold-500/20 text-gold-300' : 'border-cream-300/20 bg-navy-800 text-cream-300/80'}`}>
+          <p id={`taste-${i}`} className="mb-1 text-sm font-medium text-cream-100">{q.label}</p>
+          <p id={`taste-help-${i}`} className="mb-3 text-xs text-cream-300/60">{q.multiple ? 'Meerdere antwoorden mogelijk. Tik opnieuw om een keuze te verwijderen.' : 'Kies één antwoord.'}</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`taste-${i}`} aria-describedby={`taste-help-${i}`}>
+            {q.choices.map(choice => <button key={choice} type="button" aria-pressed={answers[i].includes(choice)}
+              onClick={() => choose(i, choice)}
+              className={`rounded-lg border px-3 py-2 text-sm transition-colors ${answers[i].includes(choice) ? 'border-gold-500 bg-gold-500/20 text-gold-300' : 'border-cream-300/20 bg-navy-800 text-cream-300/80'}`}>
               {choice}
             </button>)}
           </div>
