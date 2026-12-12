@@ -62,7 +62,7 @@ test('gift adds two bottles in adjacent box when rack is full and records histor
   await page.goto('/kelder/rek');
   await expect(page.getByText('24/24 bezet')).toBeVisible();
   await page.goto('/kelder/geschiedenis');
-  await expect(page.getByText('Cadeau Cuvée').first()).toBeVisible();
+  await expect(page.getByRole('article').getByRole('link', { name: /Cadeau Cuvée/ }).first()).toBeVisible();
 });
 
 test('existing wine price uses decimal keypad and accepts comma', async ({ page }) => {

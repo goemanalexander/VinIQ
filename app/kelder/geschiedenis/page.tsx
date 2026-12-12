@@ -51,12 +51,12 @@ export default function GeschiedenisPage() {
               {DIARY_LABELS[type]}
             </button>)}
           </div>
-          <label className="block text-xs text-cream-300/70">Wijn
-            <select value={wineId} onChange={e => setWineId(e.target.value)} className="mt-1 w-full min-w-0 rounded-lg bg-navy-800 p-3 text-base text-cream-100">
+          <div><label htmlFor="diary-wine" className="block text-xs text-cream-300/70">Wijn</label>
+            <select id="diary-wine" value={wineId} onChange={e => setWineId(e.target.value)} className="mt-1 w-full min-w-0 rounded-lg bg-navy-800 p-3 text-base text-cream-100">
               <option value="">Alle wijnen</option>
               {wines.map(w => <option key={w.id} value={w.id}>{w.producer} — {w.wineName} {w.vintage ?? 'N.V.'}</option>)}
             </select>
-          </label>
+          </div>
         </Card>
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <p role="status" className="text-xs text-cream-300/60">{filtered.length} gebeurtenissen</p>
