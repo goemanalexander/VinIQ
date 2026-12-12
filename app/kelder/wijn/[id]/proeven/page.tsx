@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
-import { getWine, updateWine } from '@/lib/storage';
+import { getWine, saveWineTasting } from '@/lib/storage';
 import type { Wine } from '@/lib/types';
 import { useGuestView } from '@/components/GuestView';
+
+import ActionDateField from '@/components/ActionDateField';
+import { todayInBelgium, displayActionDate, actionDate } from '@/lib/action-date';
 
 const questions = [
   { label: '1. Hoe lekker vind je deze wijn?', choices: ['Heerlijk', 'Lekker', 'Gewoon oké', 'Niet mijn ding'] },
@@ -18,6 +21,8 @@ const questions = [
 export default function ProevenPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const { guest } = useGuestView();
+  const [date, setDate] = useState(todayInBelgium);
+  const [busy, setBusy] = useState(false);
   const [wine, setWine] = useState<Wine | null>(null);
   const [answers, setAnswers] = useState<string[][]>(() => questions.map(() => []));
   const [rating, setRating] = useState('8');
@@ -35,14 +40,20 @@ export default function ProevenPage({ params }: { params: { id: string } }) {
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (guest || !wine) return;
+    if (guest || !wine || busy) return;
     if (answers.some(a => a.length === 0)) { setError('Beantwoord alle vijf vragen.'); return; }
     const score = Number(rating);
     if (!Number.isFinite(score) || score < 1 || score > 10) { setError('Score moet tussen 1 en 10 liggen.'); return; }
-    const entry = [`Proefnotitie ${new Date().toLocaleDateString('nl-BE')} · ${score}/10`,
+    setError('');
+    try {
+    actionDate(date);
+    setBusy(true);
+    const entry = [`Proefnotitie ${displayActionDate(date)} · ${score}/10`,
       ...questions.map((q, i) => `${q.label.slice(3)} ${q.choices.filter(choice => answers[i].includes(choice)).join(' · ')}`), ...(extra.trim() ? [`Extra: ${extra.trim()}`] : [])].join('\n');
-    await updateWine(wine.id, { personalRating: score, notes: [wine.notes?.trim(), entry].filter(Boolean).join('\n\n') });
+    await saveWineTasting(wine.id, entry, score, date);
     router.push(`/kelder/wijn/${wine.id}`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Bewaren mislukt'); }
+    finally { setBusy(false); }
   }
   if (!wine) return null;
   return <>
@@ -50,6 +61,7 @@ export default function ProevenPage({ params }: { params: { id: string } }) {
     <div className="px-5 py-4">
       {guest ? <p>Schakel de gastweergave uit om proefnotities te bewaren.</p> :
       <form onSubmit={e => void save(e)} className="space-y-4">
+        <Card><ActionDateField value={date} onChange={setDate} /></Card>
         {questions.map((q, i) => <Card key={i}>
           <p id={`taste-${i}`} className="mb-1 text-sm font-medium text-cream-100">{q.label}</p>
           <p id={`taste-help-${i}`} className="mb-3 text-xs text-cream-300/60">{q.multiple ? 'Meerdere antwoorden mogelijk. Tik opnieuw om een keuze te verwijderen.' : 'Kies één antwoord.'}</p>
@@ -68,7 +80,7 @@ export default function ProevenPage({ params }: { params: { id: string } }) {
           <textarea id="taste-extra" value={extra} onChange={e => setExtra(e.target.value)} rows={3} className="w-full rounded-lg bg-navy-800 p-3 text-cream-100" />
         </Card>
         {error && <p role="alert" className="text-red-300">{error}</p>}
-        <button className="w-full rounded-xl bg-gold-500 p-3 font-semibold text-navy-950">Proefnotitie bewaren</button>
+        <button disabled={busy} className="w-full rounded-xl bg-gold-500 p-3 font-semibold text-navy-950 disabled:opacity-40">{busy ? 'Bewaren…' : 'Proefnotitie bewaren'}</button>
         <Link href={`/kelder/wijn/${wine.id}`} className="block text-center text-xs text-cream-300/60">Annuleren</Link>
       </form>}
     </div>

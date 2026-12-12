@@ -15,6 +15,8 @@ import type { WineWithCount, Bottle, Acquisition, MarketValuation } from '@/lib/
 import { safePriceSourceUrl } from '@/lib/reference-prices';
 import { useGuestView } from '@/components/GuestView';
 import { getDrinkWindow, getPersonalDrinkMoment } from '@/lib/utils';
+import ActionDateField from '@/components/ActionDateField';
+import { todayInBelgium } from '@/lib/action-date';
 import { extractTastings } from '@/lib/taste-profile';
 
 const COLOR_NL: Record<string, string> = {
@@ -30,6 +32,7 @@ export default function WijnDetailPage({ params }: { params: { id: string } }) {
   const [valuation, setValuation] = useState<MarketValuation | null>(null);
 
 
+  const [date, setDate] = useState(todayInBelgium);
   const [selectedBottle, setSelectedBottle] = useState('');
   const [position, setPosition] = useState('outside');
   const [price, setPrice] = useState('');
@@ -54,9 +57,9 @@ export default function WijnDetailPage({ params }: { params: { id: string } }) {
     if (kind !== 'add' && !window.confirm(kind === 'move' ? 'Deze fles verplaatsen?' : 'Deze fles uit de voorraad halen?')) return;
     setBusy(true); setError('');
     try {
-      if (kind === 'add') await addBottleToCellar(params.id, location(position), Number(price.trim().replace(',', '.') || 0), gift, Number(quantity));
-      else if (kind === 'move') await moveCellarBottle(selectedBottle, location(position));
-      else await removeCellarBottle(selectedBottle, kind);
+      if (kind === 'add') await addBottleToCellar(params.id, location(position), Number(price.trim().replace(',', '.') || 0), gift, Number(quantity), date);
+      else if (kind === 'move') await moveCellarBottle(selectedBottle, location(position), date);
+      else await removeCellarBottle(selectedBottle, kind, date);
       if (kind === 'add') setQuantity('1');
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Er ging iets mis'); }
@@ -187,6 +190,8 @@ export default function WijnDetailPage({ params }: { params: { id: string } }) {
           </Card>
         )}
 
+        {!guest && <Link href={`/kelder/geschiedenis?wijn=${wine.id}`} className="block text-center text-sm text-gold-300 underline">Bekijk het dagboek van deze wijn</Link>}
+
         {/* Acquisition history */}
         {acquisitions.length > 0 && (
           <Card>
@@ -211,6 +216,7 @@ export default function WijnDetailPage({ params }: { params: { id: string } }) {
 
         {!guest && <Card className="space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-cream-300/60">Voorraad beheren</p>
+          <ActionDateField value={date} onChange={setDate} />
           <label className="block text-xs text-cream-300/60">Fles kiezen</label>
           <select value={selectedBottle} onChange={e => setSelectedBottle(e.target.value)} className="w-full rounded-lg bg-navy-800 p-3 text-sm text-cream-100">
             {bottles.map((b, i) => <option key={b.id} value={b.id}>{bottleLabels[i]}</option>)}

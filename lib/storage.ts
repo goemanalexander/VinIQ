@@ -18,6 +18,9 @@ import type {
   RackCol,
 } from './types';
 import { genId } from './utils';
+import { actionDate } from './action-date';
+import { extractTastings } from './taste-profile';
+import { appendReferencePrices, type ResearchedPrice } from './reference-prices';
 import { makeInitialCellar } from './initial-cellar';
 import { deriveDrinkWindowStatus, getDrinkWindow } from './utils';
 
@@ -280,30 +283,28 @@ export async function getKnownRetailers(): Promise<string[]> {
 }
 
 /** Safe inventory mutations. Bottle stock and event history are updated together. */
-export async function addBottleToCellar(wineId: string, location: Bottle['location'], pricePerBottle: number, gift: boolean, quantity = 1): Promise<void> {
+export async function addBottleToCellar(wineId: string, location: Bottle['location'], pricePerBottle: number, gift: boolean, quantity = 1, date?: string): Promise<void> {
   ensureLoaded();
   if (!_wines.some(w => w.id === wineId)) throw new Error('Wijn niet gevonden');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new Error('Aantal moet tussen 1 en 99 liggen');
   if (!Number.isFinite(pricePerBottle) || pricePerBottle < 0) throw new Error('Ongeldige prijs');
   assertFreeLocation(location);
+  const occurredOn = actionDate(date);
   const now = new Date().toISOString();
   const acquisitionId = genId('acq');
   const unitPrice = gift ? 0 : pricePerBottle;
-  const acquisition: Acquisition = { id: acquisitionId, wineId, type: gift ? 'gift' : 'purchased', quantity, pricePerBottle: unitPrice, date: now.slice(0,10), createdAt: now };
+  const acquisition: Acquisition = { id: acquisitionId, wineId, type: gift ? 'gift' : 'purchased', quantity, pricePerBottle: unitPrice, date: occurredOn, createdAt: now };
   const bottles: Bottle[] = Array.from({ length: quantity }, (_, i) => ({
     id: genId('bottle'), wineId, acquisitionId, location: i === 0 ? location : { type: 'outside' as const }, addedAt: now,
   }));
-  const events: BottleEvent[] = bottles.map(b => ({ id: genId('evt'), wineId, bottleId: b.id, type: gift ? 'received_gift' : 'purchased', toLocation: b.location, timestamp: now }));
+  const events: BottleEvent[] = bottles.map(b => ({ id: genId('evt'), wineId, bottleId: b.id, type: gift ? 'received_gift' : 'purchased', note: gift ? 'Cadeau gekregen' : `${unitPrice.toFixed(2)} EUR per fles`, toLocation: b.location, occurredOn, timestamp: now }));
   const acquisitions = [..._acquisitions, acquisition];
   const paid = acquisitions.filter(a => a.wineId === wineId && a.type === 'purchased');
   const total = paid.reduce((sum,a) => sum + a.quantity, 0);
   const avg = total ? paid.reduce((sum,a) => sum + a.quantity * a.pricePerBottle, 0) / total : 0;
   const wines = _wines.map(w => w.id === wineId ? { ...w, avgPurchasePrice: avg } : w);
   const next = { wines, bottles: [..._bottles, ...bottles], acquisitions, valuations: _valuations, events: [..._events, ...events] };
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  _wines = next.wines; _bottles = next.bottles; _acquisitions = next.acquisitions; _events = next.events;
-  window.localStorage.setItem('viniq-cloud-dirty', '1');
-  window.dispatchEvent(new Event('viniq-cellar-changed'));
+  commitDiarySnapshot(next);
 }
 
 function assertFreeLocation(location: Bottle['location'], excludeBottleId?: string) {
@@ -314,23 +315,28 @@ function assertFreeLocation(location: Bottle['location'], excludeBottleId?: stri
   }
 }
 
-export async function moveCellarBottle(bottleId: string, location: Bottle['location']): Promise<void> {
+export async function moveCellarBottle(bottleId: string, location: Bottle['location'], date?: string): Promise<void> {
   ensureLoaded();
+  const occurredOn = actionDate(date);
   const bottle = _bottles.find(b => b.id === bottleId);
   if (!bottle) throw new Error('Fles niet gevonden');
   assertFreeLocation(location, bottleId);
-  _bottles = _bottles.map(b => b.id === bottleId ? { ...b, location } : b);
-  _events = [..._events, { id: genId('evt'), wineId: bottle.wineId, bottleId, type: 'moved', fromLocation: bottle.location, toLocation: location, timestamp: new Date().toISOString() }];
-  save();
+  if (JSON.stringify(bottle.location) === JSON.stringify(location)) return;
+  commitDiarySnapshot({ ...exportLocalCellarSnapshot(),
+    bottles: _bottles.map(b => b.id === bottleId ? { ...b, location } : b),
+    events: [..._events, { id: genId('evt'), wineId: bottle.wineId, bottleId, type: 'moved', fromLocation: bottle.location, toLocation: location, occurredOn, timestamp: new Date().toISOString() }],
+  });
 }
 
-export async function removeCellarBottle(bottleId: string, reason: 'drank' | 'gifted_away'): Promise<void> {
+export async function removeCellarBottle(bottleId: string, reason: 'drank' | 'gifted_away', date?: string): Promise<void> {
   ensureLoaded();
+  const occurredOn = actionDate(date);
   const bottle = _bottles.find(b => b.id === bottleId);
   if (!bottle) throw new Error('Fles niet gevonden');
-  _bottles = _bottles.filter(b => b.id !== bottleId);
-  _events = [..._events, { id: genId('evt'), wineId: bottle.wineId, bottleId, type: reason, fromLocation: bottle.location, timestamp: new Date().toISOString() }];
-  save();
+  commitDiarySnapshot({ ...exportLocalCellarSnapshot(),
+    bottles: _bottles.filter(b => b.id !== bottleId),
+    events: [..._events, { id: genId('evt'), wineId: bottle.wineId, bottleId, type: reason, fromLocation: bottle.location, occurredOn, timestamp: new Date().toISOString() }],
+  });
 }
 
 
@@ -431,9 +437,11 @@ export async function addNewWineToCellar(input: {
   quantity: number;
   pricePerBottle: number;
   gift: boolean;
+  date?: string;
   location: Bottle['location'];
 }): Promise<string> {
   ensureLoaded();
+  const occurredOn = actionDate(input.date);
   const producer = input.producer.trim();
   const wineName = input.wineName.trim();
   if (!producer || !wineName) throw new Error('Vul producent en wijnnaam in');
@@ -462,7 +470,7 @@ export async function addNewWineToCellar(input: {
   };
   const acquisition: Acquisition = {
     id: acquisitionId, wineId, type: input.gift ? 'gift' : 'purchased',
-    quantity: input.quantity, pricePerBottle: unitPrice, date: now.slice(0, 10), createdAt: now,
+    quantity: input.quantity, pricePerBottle: unitPrice, date: occurredOn, createdAt: now,
   };
   const bottles: Bottle[] = Array.from({ length: input.quantity }, (_, index) => ({
     id: genId('bottle'), wineId, acquisitionId,
@@ -473,7 +481,8 @@ export async function addNewWineToCellar(input: {
   const events: BottleEvent[] = bottles.map(b => ({
     id: genId('evt'), wineId, bottleId: b.id,
     type: input.gift ? 'received_gift' : 'purchased',
-    toLocation: b.location, timestamp: now,
+    note: input.gift ? 'Cadeau gekregen' : `${unitPrice.toFixed(2)} EUR per fles`,
+    toLocation: b.location, occurredOn, timestamp: now,
   }));
   const next = {
     wines: [..._wines, wine],
@@ -482,14 +491,7 @@ export async function addNewWineToCellar(input: {
     valuations: _valuations,
     events: [..._events, ...events],
   };
-  // Write the entire new state first: quota/storage errors leave the current cellar untouched.
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  _wines = next.wines;
-  _bottles = next.bottles;
-  _acquisitions = next.acquisitions;
-  _events = next.events;
-  window.localStorage.setItem('viniq-cloud-dirty', '1');
-  window.dispatchEvent(new Event('viniq-cellar-changed'));
+  commitDiarySnapshot(next);
   return wineId;
 }
 
@@ -509,4 +511,36 @@ export async function setWineDrinkWindow(id: string, from?: number, to?: number)
   _wines = next;
   window.localStorage.setItem('viniq-cloud-dirty', '1');
   window.dispatchEvent(new Event('viniq-cellar-changed'));
+}
+
+/** Additive format only. Back up the untouched browser snapshot once, before the first diary write.
+ * Persist first, then switch memory; quota errors never apply half a bottle/tasting/price action.
+ */
+function commitDiarySnapshot(next: CellarSnapshot): void {
+  const raw = window.localStorage.getItem(STORAGE_KEY);
+  if (raw && !window.localStorage.getItem('viniq-before-diary-v1')) {
+    window.localStorage.setItem('viniq-before-diary-v1', raw);
+  }
+  importCellarSnapshot(next);
+}
+
+export async function saveWineTasting(wineId: string, entry: string, score: number, date: string): Promise<void> {
+  ensureLoaded();
+  const occurredOn = actionDate(date);
+  const wine = _wines.find(w => w.id === wineId);
+  if (!wine) throw new Error('Wijn niet gevonden');
+  if (!Number.isInteger(score) || score < 1 || score > 10 || !entry.trim()) throw new Error('Ongeldige proefnotitie');
+  const tastingIndex = extractTastings(wine).length;
+  commitDiarySnapshot({ ...exportLocalCellarSnapshot(),
+    wines: _wines.map(w => w.id === wineId ? { ...w, personalRating: score, notes: [w.notes?.trim(), entry].filter(Boolean).join('\n\n') } : w),
+    events: [..._events, { id: genId('evt'), wineId, type: 'tasted', occurredOn, tastingIndex, note: entry, timestamp: new Date().toISOString() }],
+  });
+}
+
+/** Merge into the current snapshot after the network request: never restore an old stock snapshot. */
+export function applyRefreshedPrice(price: ResearchedPrice, checkedAt: string, expectedWine: Pick<Wine, 'id' | 'producer' | 'wineName'>): void {
+  ensureLoaded();
+  const wine = _wines.find(w => w.id === expectedWine.id);
+  if (!wine || wine.producer !== expectedWine.producer || wine.wineName !== expectedWine.wineName) throw new Error('Wijn is intussen gewijzigd; prijs niet toegepast.');
+  commitDiarySnapshot(appendReferencePrices(exportLocalCellarSnapshot(), [price], checkedAt));
 }

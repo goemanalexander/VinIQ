@@ -112,6 +112,7 @@ export type BottleEventType =
   | 'drank'
   | 'gifted_away'
   | 'moved'
+  | 'tasted'
   | 'inventory_correction'
   | 'market_value_updated';
 
@@ -124,7 +125,9 @@ export interface BottleEvent {
   toLocation?: BottleLocation;
   note?: string;
   previousBottle?: Bottle;          // Audit record for a bottle removed by inventory correction
-  timestamp: string;                // ISO timestamp
+  occurredOn?: string;             // Actual action date YYYY-MM-DD; legacy falls back to timestamp
+  tastingIndex?: number;            // Links a tasting event to its existing note (no duplicate diary entry)
+  timestamp: string;                // Immutable registration timestamp
 }
 
 // ─── DERIVED / VIEW TYPES ───────────────────────────────────────────────────

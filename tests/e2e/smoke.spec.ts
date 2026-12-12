@@ -26,6 +26,7 @@ test('new purchased wine is added with decimal price and survives reload', async
   await page.getByLabel('Naam van de wijn *').fill('Reserve Test');
   await page.getByLabel('Jaargang (leeg = N.V.)').fill('2021');
   await page.getByLabel('Land', { exact: true }).selectOption('Italië');
+  await page.getByLabel('Actiedatum').fill('2026-01-03');
   await page.getByLabel('Aantal flessen *').fill('2');
   const price = page.getByLabel('Aankoopprijs per fles (€) *');
   await expect(price).toHaveAttribute('inputmode', 'decimal');
@@ -36,6 +37,9 @@ test('new purchased wine is added with decimal price and survives reload', async
   await expect(page.getByText('12,95', { exact: false }).first()).toBeVisible();
   await page.reload();
   await expect(page.getByText('Reserve Test').first()).toBeVisible();
+  const purchased = await page.evaluate(() => JSON.parse(localStorage.getItem('viniq-cellar-v1')!));
+  expect(purchased.acquisitions.at(-1).date).toBe('2026-01-03');
+  expect(purchased.events.at(-1).occurredOn).toBe('2026-01-03');
   await expect(page.getByText('×2').first()).toBeVisible();
   await page.goto('/');
   await expect(page.getByText('36', { exact: true })).toBeVisible();
