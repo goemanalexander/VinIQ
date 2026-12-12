@@ -8,6 +8,7 @@ import Card from '@/components/Card';
 import { getCellarSummary, getAllWinesWithCount } from '@/lib/storage';
 import { formatCurrency, DRINK_WINDOW_COLOR, DRINK_WINDOW_LABEL } from '@/lib/utils';
 import type { CellarSummary, WineWithCount } from '@/lib/types';
+import MarketValueRefresh from '@/components/MarketValueRefresh';
 import { APP_VERSION } from '@/lib/version';
 import { useGuestView } from '@/components/GuestView';
 
@@ -59,6 +60,7 @@ export default function DashboardPage() {
                 )}
               </Card>
             </div>}
+            {!guest && <MarketValueRefresh onUpdated={() => { void getCellarSummary().then(setSummary); void getAllWinesWithCount().then(setWines); }} />}
             {/* Rack occupancy */}
             <Card className="flex items-center justify-between py-3">
               <div className="flex items-center gap-2 text-sm text-cream-300/60">
@@ -79,6 +81,8 @@ export default function DashboardPage() {
             </Card>
           </section>
         )}
+
+        {!guest && <Link href="/kelder/geschiedenis" className="mb-6 block"><Card className="flex items-center gap-3"><Clock size={20} className="text-gold-400" /><div><p className="font-display text-sm text-cream-100">Kelderdagboek</p><p className="text-xs text-cream-300/60">Gekocht, gedronken, weggegeven en meer</p></div><span className="ml-auto text-gold-400">→</span></Card></Link>}
 
         {/* Quick actions */}
         <section className="mb-6">

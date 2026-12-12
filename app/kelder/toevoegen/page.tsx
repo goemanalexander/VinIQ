@@ -8,6 +8,8 @@ import Card from '@/components/Card';
 import { addNewWineToCellar, getRackGrid } from '@/lib/storage';
 import type { RackRow, RackCol, Wine } from '@/lib/types';
 import { useGuestView } from '@/components/GuestView';
+import ActionDateField from '@/components/ActionDateField';
+import { todayInBelgium } from '@/lib/action-date';
 import { WINE_COUNTRIES, WINE_REGIONS } from '@/lib/wine-regions';
 
 const field = 'w-full rounded-xl border border-gold-500/20 bg-navy-800/60 px-4 py-3 text-base text-cream-100 placeholder-cream-300/30 outline-none focus:border-gold-500/50';
@@ -16,6 +18,7 @@ const label = 'mb-1 block text-xs text-cream-300/70';
 export default function ToevoegPage() {
   const { guest } = useGuestView();
   const router = useRouter();
+  const [date, setDate] = useState(todayInBelgium);
   const [producer, setProducer] = useState('');
   const [wineName, setWineName] = useState('');
   const [vintage, setVintage] = useState('');
@@ -71,7 +74,7 @@ export default function ToevoegPage() {
       const id = await addNewWineToCellar({
         producer, wineName, vintage: year, country: resolvedCountry, region: resolvedRegion, appellation, color,
         grapes: grapes.split(',').map(s => s.trim()).filter(Boolean),
-        bottleSizeML: size, quantity: amount, pricePerBottle: gift ? 0 : parsedPrice, gift,
+        bottleSizeML: size, quantity: amount, pricePerBottle: gift ? 0 : parsedPrice, gift, date,
         location: position === 'outside'
           ? { type: 'outside' }
           : { type: 'rack', row: position[0] as RackRow, col: Number(position.slice(1)) as RackCol },
@@ -154,6 +157,7 @@ export default function ToevoegPage() {
 
         <Card className="space-y-4">
           <p className="font-display text-lg text-cream-100">Toevoegen aan je kelder</p>
+          <ActionDateField value={date} onChange={setDate} />
           <div><label htmlFor="quantity" className={label}>Aantal flessen *</label>
             <input id="quantity" required type="text" inputMode="numeric" pattern="[0-9]+" className={field} value={quantity} onChange={e => setQuantity(e.target.value)} />
           </div>
